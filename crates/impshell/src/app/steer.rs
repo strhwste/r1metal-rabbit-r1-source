@@ -257,6 +257,7 @@ impl App {
         self.parts.gallery.iter().for_each(|gallery| gallery.want(request, self.ui.pixel_changes()));
         self.parts.gallery.iter().for_each(|gallery| gallery.set_home(home, day));
         self.parts.magic.want(self.ui.are_photos_wanted());
+        self.parts.recognizer.want(self.ui.recognizer_asks());
     }
 
     fn steer_notes(&mut self) {

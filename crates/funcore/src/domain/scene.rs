@@ -65,6 +65,7 @@ pub(crate) const AUTO_HOURLY: &str = "AUTO MODE AN HOUR";
 pub(crate) const AUTO_MODEL: &str = "AUTO MODEL";
 pub(crate) const AUTO_REASONING: &str = "AUTO REASONING";
 pub(crate) const UNLINK: &str = "UNLINK";
+pub(crate) const SPEECH_MODEL: &str = "SPEECH MODEL";
 pub(crate) const SUMMARIZE_MODEL: &str = "SUMMARIZE MODEL";
 pub(crate) const SUMMARIZE_REASONING: &str = "SUMMARIZE REASONING";
 pub(crate) const EDITION: &str = "EDITION";

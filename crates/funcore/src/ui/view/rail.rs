@@ -42,7 +42,7 @@ const fn is_followed(action: Use) -> bool {
             | Destination::Debug,
         ) => false,
         Use::Chat | Use::Open(_) => true,
-        Use::Robot | Use::Forget => false,
+        Use::Robot | Use::Forget | Use::Recognizer => false,
     }
 }
 

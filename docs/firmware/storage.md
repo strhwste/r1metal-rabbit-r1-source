@@ -85,6 +85,7 @@ Outside the key: none of the owner's files. The private directory, the four publ
 | `.r1metal/interface/flash` | the stamp of the flash whose choices (logging, key) were applied ([Logs](logs.md#the-logging-switch)) |
 | `.r1metal/interface/bell` | every alarm, reminder and timer that is set, a line each: `entry clock N TEXT` for one that rings when the clock on screen shows second `N` of its own time, `entry span N TEXT` for a timer that runs out at second `N` of UTC, the text of what it is for behind it where it has one; a line that does not read is passed over (`r1_funcore::domain::bell`, [Interface](../app/interface.md#the-bell)) |
 | `.r1metal/interface/rundowns` | the rundowns the owner keeps, in their order: `rundown NAME on\|off` for each, whether an edition makes it; `about NAME WORDS`, what it is about; `icon NAME WORD`, the icon it goes by where it keeps one; `feed NAME LINE` for each feed of its own, a feeds list's line; a line that does not read, or that names no rundown of the file, is passed over (`r1_funcore::domain::news::topics`, [News](../app/news.md#the-rundowns-kept)) |
+| `.r1metal/asr/nemo-speech`, `nemotron-3.5-asr-streaming-0.6b.q8_0.gguf` | the device's own recognizer: its server, run by its owner alone, and the model it is started with; fetched at the owner's click on `SPEECH MODEL` under `FEATURES`, `NOTES`, each into a file half written (`NAME.new`) that a later download takes up where it stopped, and given its place only once it is whole and of its pinned SHA-256 (`r1_funcore::asr::fetch`); the device's own, taken by no backup ([On-device recognition](../../asr/README.md)) |
 | `.r1metal/battery/gauge`, `usage` | what the gauge has learned about the cell; the usage history ([Battery](battery.md)) |
 | `.r1metal/wifi/networks` | per known network a `name NAME` and a `password PASSWORD` line, most recently chosen first; from a damaged file, every complete entry is read (`r1_funcore::wifi::known`) |
 | `.r1metal/wifi/secret` | 32 random bytes, created once, from which each network's MAC address is derived ([Network](network.md)) |
@@ -148,7 +149,7 @@ The settings thread reads its files as soon as the partition is mounted, however
 | | Paths from the partition's root |
 |---|---|
 | Taken (`backup::is_backed_up`) | `camera`, `audio`, `news` and `chat` (`PUBLIC_ROOTS`) and `.r1metal`, but no file half written (`.new`); never the safe's key files, so a restored R1 keeps its own key and passphrase |
-| The device's own, taken by no backup and kept through a restore (`backup::device_entries`) | `.r1metal/battery`, `.r1metal/cell`, `.r1metal/logs`, `.r1metal/interface/flash` |
+| The device's own, taken by no backup and kept through a restore (`backup::device_entries`) | `.r1metal/asr`, `.r1metal/battery`, `.r1metal/cell`, `.r1metal/logs`, `.r1metal/interface/flash` |
 
 **Backup** (`backup` in `backup/mod.rs`):
 

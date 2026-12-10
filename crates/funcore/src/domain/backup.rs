@@ -20,8 +20,9 @@ const UNCONFIRMED_LINE: &str = "data: a restore's files that nothing confirmed a
 const OTHER_SAFE_LINE: &str = "data: a restore's private directory is not of this safe, and left out";
 
 /// What stays the device's own through a backup and a restore, each by its path from the partition's root: the battery's gauge and usage, the modem's and the SIM's files, the logs, and the stamp of the flash the device took.
-pub fn device_entries() -> [String; 4] {
+pub fn device_entries() -> [String; 5] {
     [
+        crate::asr::DIRECTORY.into(),
         battery::DIRECTORY.into(),
         cell::DIRECTORY.into(),
         logs::DIRECTORY.into(),
@@ -190,7 +191,7 @@ mod tests {
     fn device_entries_stay() {
         assert_eq!(
             device_entries(),
-            [".r1metal/battery", ".r1metal/cell", ".r1metal/logs", ".r1metal/interface/flash"],
+            [".r1metal/asr", ".r1metal/battery", ".r1metal/cell", ".r1metal/logs", ".r1metal/interface/flash"],
             "as docs/firmware/storage.md lists them"
         );
         let mut roots: Vec<&str> = Vec::new();
@@ -269,6 +270,7 @@ mod tests {
         assert_eq!(
             commit_steps(),
             [
+                removed(".restore.new/.r1metal/asr"),
                 removed(".restore.new/.r1metal/battery"),
                 removed(".restore.new/.r1metal/cell"),
                 removed(".restore.new/.r1metal/logs"),

@@ -288,6 +288,8 @@ fn file_paths_stable() {
     use crate::storage::{CHAT, CHAT_DAYS, CHAT_PRIVATE, CHAT_TALK, INTERFACE};
     use crate::wifi::{self, known, places, station};
     let files = [
+        (crate::asr::DIRECTORY, crate::asr::BINARY_NAME, ".r1metal/asr/nemo-speech"),
+        (crate::asr::DIRECTORY, crate::asr::MODEL_NAME, ".r1metal/asr/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf"),
         (cell::DIRECTORY, cell::sim::FILE, ".r1metal/cell/sim"),
         (cell::DIRECTORY, cell::attaches::FILE, ".r1metal/cell/attaches"),
         (cell::DIRECTORY, cell::drives::SEEDED_FILE, ".r1metal/cell/seeded"),

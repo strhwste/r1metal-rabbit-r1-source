@@ -31,6 +31,7 @@ use crate::pokedex::Pokedex;
 use crate::power::alarm::Alarm;
 use crate::power::battery::Meter;
 use crate::power::sleep::Gate;
+use crate::recognizer::Recognizer;
 use crate::router::Router;
 use crate::rundown::Rundown;
 use crate::signal::{Drafts, Signal};
@@ -82,7 +83,7 @@ macro_rules! sources {
 sources! {
     Console, Uevent, Battery, Storage, Camera, Tilt, Gallery, Settings, Radio, Magic, Cost, Time, Logs, Suspend, Memos,
     Scribe, Talk, Editor, Aloud, Rundown, #[cfg(feature = "debug-shell")] Shell, About, Frames, Chat, Keys,
-    Pokedex, Signal, Drafts, Bell, Cell, Microphone, Web, Setter, Curator, Router, Calls,
+    Pokedex, Signal, Drafts, Bell, Cell, Microphone, Web, Setter, Curator, Router, Calls, Recognizer,
 }
 
 fn mark_slot(cmdline: &str) -> bool {
@@ -141,6 +142,7 @@ struct Parts {
     radio: Radio,
     router: Router,
     rundown: Rundown,
+    recognizer: Recognizer,
     account: Account,
     keys: Keys,
     magic: Magic,
@@ -175,6 +177,7 @@ impl Parts {
             self.modem.is_off(),
             self.router.is_off(),
             self.rundown.is_off(),
+            self.recognizer.is_off(),
             self.memos.is_off(),
             self.translator.is_off(),
             self.reader.is_off(),

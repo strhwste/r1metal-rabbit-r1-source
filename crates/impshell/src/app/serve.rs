@@ -77,6 +77,9 @@ impl App {
             Source::Camera => self.serve_camera(now),
             Source::Gallery => self.serve_gallery(now),
             Source::Magic => self.serve_magic(now),
+            Source::Recognizer => {
+                self.cycle.note_change(self.ui.take_recognizer_report(&self.parts.recognizer.latest()))
+            }
             Source::Memos => self.serve_memos(now),
             Source::Scribe => self.cycle.note_change(self.ui.take_scribe_report(self.parts.scribe.latest(), now)),
             Source::Talk => self.serve_talk(now),

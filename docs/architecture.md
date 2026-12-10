@@ -66,9 +66,9 @@ The split keeps every decision deterministic and tested on the host, ensures the
 | `r1-image` | host; its readers also run on the device | writes boot image v2 and legacy LZ4 (feature `boot`, used by the flasher), newc cpio, vbmeta and device trees; reads Rabbit's `super.img` (sparse image, super partition table, ext4) and cuts it into sparse images of one download each; on the device its ext4 reader reads the factory NVRAM files |
 | `r1-flasher` | host | the `r1` tool: build, flash, Rabbit's firmware put back, the OpenAI key; the console, logs, files, screen, backup and restore of a running R1 |
 
-funcore's modules stand in layers, each importing only lower ones: `base`; `crypto`, `gfx`, `codec`; `hw`, `input`, `fs`, `net`; `storage`; `logs`, `cell`, `openai`, `signal`; `wifi`; `domain`; `ui`.
+funcore's modules stand in layers, each importing only lower ones: `base`; `crypto`, `gfx`, `codec`; `hw`, `input`, `fs`, `net`; `storage`; `logs`, `cell`, `openai`, `signal`, `asr`; `wifi`; `domain`; `ui`.
 
-impshell's modules stand in layers the same way: `sys`; `sync`; `pool`, `crew`; `clock`; `crypto`; `storage`; `usb`; `display`, `input`, `media`, `power`; `sound`; `cell`; `wifi`; `net`; `openai`, `timekeeper`; `backlog`, `voiced`; the features (`about`, `aloud`, `bell`, `calls`, `camera`, `chat`, `cost`, `gallery`, `magic`, `memos`, `news`, `pokedex`, `router`, `rundown`, `signal`, `translator`, `web`), none of which imports another; `app`; `pid1`.
+impshell's modules stand in layers the same way: `sys`; `sync`; `pool`, `crew`; `clock`; `crypto`; `storage`; `usb`; `display`, `input`, `media`, `power`; `sound`; `cell`; `wifi`; `net`; `asr`, `openai`, `timekeeper`; `backlog`, `voiced`; the features (`about`, `aloud`, `bell`, `calls`, `camera`, `chat`, `cost`, `gallery`, `magic`, `memos`, `news`, `pokedex`, `recognizer`, `router`, `rundown`, `signal`, `translator`, `web`), none of which imports another; `app`; `pid1`.
 
 ## Rules for every change
 

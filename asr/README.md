@@ -67,6 +67,20 @@ What only the device can answer — real-time factor per chunk size, resident
 memory, cold and warm load times, partial-transcript latency, temperature —
 is the device verification checklist in the flashing guide.
 
+## Onto the device
+
+The firmware does not carry the recognizer; the owner fetches it once, over WiFi, with a click on `SPEECH MODEL`
+under `SETTINGS`, `FEATURES`, `NOTES`. The line tells where the files stand: `CLICK TO FETCH N MB`, `FETCHING, N%`,
+`ON THE DEVICE`, or `FAILED, CLICK TO TRY AGAIN`. The `recognizer` thread fetches the server, then the model, into
+`.r1metal/asr/` under the safe's key, each into `NAME.new` first: a download cut short is taken up where it
+stopped (`Range`), a redirect is followed only to another `https` address, and a file takes its place only once it
+has its pinned size and SHA-256 (`r1_funcore::asr::fetch::FILES`). The server comes from the fork's release
+`asr-nemo-speech-abb0523`, built by `scripts/build-asr.sh`; the model from Hugging Face at its pinned revision.
+The directory is the device's own: no backup takes it, and a restore keeps it.
+
+Until both files are on the device, a recording written down on the device fails with the recognizer missing
+(`asr::to_missing_line`); nothing is sent elsewhere in its place.
+
 ## The firmware's side
 
 The phases below are the firmware work this directory exists for; each lands

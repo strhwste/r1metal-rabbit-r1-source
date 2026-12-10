@@ -244,6 +244,33 @@ impl Data {
         file.sync_data()
     }
 
+    /// The size of a file in bytes; none if the file is missing.
+    pub fn size(&self, directory: &str, name: &str) -> io::Result<Option<u64>> {
+        match fs::metadata(self.file_path(directory, name)?) {
+            Ok(metadata) => Ok(Some(metadata.len())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Opens a file to write on at its end, making it and its directory where missing; `is_emptied` empties it first.
+    pub fn extend(&self, directory: &str, name: &str, is_emptied: bool) -> io::Result<File> {
+        let path = self.file_path(directory, name)?;
+        fs::create_dir_all(self.directory_path(directory)?)?;
+        OpenOptions::new().create(true).append(!is_emptied).write(true).truncate(is_emptied).open(path)
+    }
+
+    /// Gives a file written whole the place of `name` at one stroke, synced, run by its owner alone where `is_program`.
+    pub fn settle(&self, directory: &str, written: &str, name: &str, is_program: bool) -> io::Result<()> {
+        let (from, to) = (self.file_path(directory, written)?, self.file_path(directory, name)?);
+        File::open(&from)?.sync_all()?;
+        if is_program {
+            fs::set_permissions(&from, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+        }
+        fs::rename(&from, &to)?;
+        File::open(self.directory_path(directory)?)?.sync_all()
+    }
+
     /// A file as text; none if the file is missing.
     pub fn text(&self, directory: &str, name: &str) -> io::Result<Option<String>> {
         Ok(self.read(directory, name)?.map(|content| String::from_utf8_lossy(&content).into_owned()))

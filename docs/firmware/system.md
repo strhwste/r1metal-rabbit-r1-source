@@ -41,6 +41,7 @@
 | `rtc` pool | write the hardware clock, whose driver waits on the PMIC | ordinary |
 | `rundown` pool | hold the network for the battery rundown's pings; stay for the next | lowest |
 | `magic`, three | send photos to the pixel cam's model; [Camera](../app/camera.md#pixel-cam) | lowest |
+| `recognizer` | fetch the device's own recognizer at the owner's click; [On-device recognition](../../asr/README.md#onto-the-device) | lowest |
 | `cost`, `about` | collect their screen's lines on each request | ordinary |
 | `notes`, `scribe`, `translator`, `aloud` | record and play notes, transcribe and summarise them, run the translator, read text aloud; [Audio](../app/audio.md) | lowest |
 | `chat`, `turns`, `recall` | the conversation; [Chat](../app/chat.md) | lowest |

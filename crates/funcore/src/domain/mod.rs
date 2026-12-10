@@ -26,6 +26,7 @@ pub mod partition;
 pub mod pid1;
 pub mod place;
 pub mod pokedex;
+pub mod recognizer;
 pub mod recording;
 pub mod router;
 pub mod rundown;

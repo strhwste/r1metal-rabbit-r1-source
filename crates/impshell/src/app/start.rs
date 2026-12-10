@@ -25,6 +25,7 @@ use crate::pokedex::Pokedex;
 use crate::power::alarm::Alarm;
 use crate::power::battery::Meter;
 use crate::power::sleep::Gate;
+use crate::recognizer::Recognizer;
 use crate::router::Router;
 use crate::rundown::Rundown;
 use crate::signal::{Drafts, Signal};
@@ -40,6 +41,7 @@ use crate::usb::drive::Drive;
 use crate::web::Web;
 use crate::wifi::radio::Radio;
 use crate::{log, sound, usb};
+use r1_funcore::asr;
 use r1_funcore::base::handoff::{Attempt, Latch};
 use r1_funcore::domain::app::cycle::Cycle;
 use r1_funcore::domain::app::light::Light;
@@ -122,6 +124,8 @@ impl App {
         let router = Router::start(storage.within(&[router::DIRECTORY]), online.clone());
         let router = require(&mut epoll, Epoll::add, Source::Router, router, Router::fd);
         let account = Account::new(storage.within(&[key::DIRECTORY]), online.clone());
+        let recognizer = Recognizer::start(storage.within(&[asr::DIRECTORY]), online.clone());
+        let recognizer = require(&mut epoll, Epoll::add, Source::Recognizer, recognizer, Recognizer::fd);
         let rundown = require(&mut epoll, Epoll::add, Source::Rundown, Rundown::new(online.clone()), Rundown::fd);
         let keys = require(&mut epoll, Epoll::add, Source::Keys, Keys::start(account.clone()), Keys::fd);
         let magic = Magic::start(storage.within(&[magic::DIRECTORY, PICTURES]), account.clone());
@@ -198,6 +202,7 @@ impl App {
                 radio,
                 router,
                 rundown,
+                recognizer,
                 account,
                 keys,
                 magic,

@@ -212,7 +212,8 @@ const SIGNAL_SETTINGS: [Node; 10] = [
     setting(scene::AUTO_REASONING, EFFORT_ICON, Setting::Effort(Task::Auto)),
     note(scene::UNLINK, icon!("link_off"), "ON THE PHONE: LINKED DEVICES"),
 ];
-const NOTES_SETTINGS: [Node; 2] = [
+const NOTES_SETTINGS: [Node; 3] = [
+    leaf(scene::SPEECH_MODEL, icon!("download"), Use::Recognizer),
     setting(scene::SUMMARIZE_MODEL, MODEL_ICON, Setting::Model(Task::Summary)),
     setting(scene::SUMMARIZE_REASONING, EFFORT_ICON, Setting::Effort(Task::Summary)),
 ];
@@ -654,7 +655,7 @@ impl Ui {
     }
 
     pub(in crate::ui) fn run_action(&mut self, action: Use, now_ns: u64) -> Option<Action> {
-        if !matches!(action, Use::Robot | Use::Forget) {
+        if !matches!(action, Use::Robot | Use::Forget | Use::Recognizer) {
             self.depart(FORWARD);
         }
         self.uses.push(action);
@@ -673,6 +674,7 @@ impl Ui {
             }
             Use::Chat => self.open_chat(),
             Use::Forget => self.forget_thread(now_ns),
+            Use::Recognizer => self.ask_recognizer(),
             Use::Open(destination) => return self.open_destination(destination),
         }
         None
@@ -836,7 +838,9 @@ impl Ui {
         let mut word = String::new();
         self.write_node_word(node, &mut word);
         let item = match node.content {
-            Content::Setting(_) | Content::Note(_) | Content::Action(Use::Forget) => Item::new(node.name, word),
+            Content::Setting(_) | Content::Note(_) | Content::Action(Use::Forget | Use::Recognizer) => {
+                Item::new(node.name, word)
+            }
             Content::Level(_) | Content::Action(_) => Item::lead(node.name, word),
         };
         item.with_icon(node.icon)
@@ -869,6 +873,7 @@ impl Ui {
             match action {
                 Use::Chat => text.push_str(HOLD_TO_TALK),
                 Use::Forget => text.push_str(FORGET_WORD),
+                Use::Recognizer => self.write_recognizer(text),
                 Use::Robot | Use::Open(_) => {}
             }
             return;

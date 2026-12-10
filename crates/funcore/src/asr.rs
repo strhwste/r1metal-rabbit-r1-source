@@ -4,6 +4,8 @@
 //! every decision around it — the arguments, the endpoints, the model that must be downloaded and checked, the
 //! request that carries a recording's sound, and the conversion of a recording into the WAVE the server takes.
 
+pub mod fetch;
+
 use crate::base::resample::Resampler;
 use crate::codec::{Flaw, aac, form::Form, wav};
 use alloc::format;
@@ -12,26 +14,30 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::time::Duration;
 
-/// The host the recognizer's server listens on, and only on: never a network interface.
-pub const HOST: &str = "127.0.0.1";
-/// The port the recognizer's server listens on.
-pub const PORT: u16 = 8080;
-/// The worker threads the server runs; enough for the CPU's cores without starving the rest of the device.
-pub const THREADS: u32 = 4;
-/// The rate the recognizer's sound is given at, samples per second.
-pub const RECOGNITION_RATE: u32 = 16_000;
+// The host the recognizer's server listens on, and only on: never a network interface.
+const HOST: &str = "127.0.0.1";
+// The port the recognizer's server listens on.
+const PORT: u16 = 8080;
+// The worker threads the server runs; enough for the CPU's cores without starving the rest of the device.
+const THREADS: u32 = 4;
+// The rate the recognizer's sound is given at, samples per second.
+const RECOGNITION_RATE: u32 = 16_000;
 
-/// The server's liveness, readiness and transcription paths.
-pub const HEALTH: &str = "/health";
+/// The server's readiness and transcription paths.
 pub const READY: &str = "/ready";
 pub const TRANSCRIPTIONS: &str = "/v1/audio/transcriptions";
 
+/// The directory the recognizer's files lie in, from the partition's root.
+pub const DIRECTORY: &str = ".r1metal/asr";
+// The names of the server and of its model in it.
+pub(crate) const BINARY_NAME: &str = "nemo-speech";
+pub(crate) const MODEL_NAME: &str = "nemotron-3.5-asr-streaming-0.6b.q8_0.gguf";
 /// Where the model lives on the device, and where its download comes from.
 pub const MODEL_PATH: &str = "/data/.r1metal/asr/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf";
-pub const MODEL_URL: &str = "https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b/resolve/1c8deaecc64b91f034d73e08dd8b64625eb3395d/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf";
-/// The model's size in bytes, and its SHA-256 in hex, as it must be before the server is started with it.
-pub const MODEL_BYTES: u64 = 741_548_352;
-pub const MODEL_SHA256: &str = "a5c435f294eea8f88ce68dd27b8c3bfea7f777cb2fbba04fcd30eaa555f429ae";
+const MODEL_URL: &str = "https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b/resolve/1c8deaecc64b91f034d73e08dd8b64625eb3395d/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf";
+// The model's size in bytes, and its SHA-256 in hex, as it must be before the server is started with it.
+const MODEL_BYTES: u64 = 741_548_352;
+const MODEL_SHA256: &str = "a5c435f294eea8f88ce68dd27b8c3bfea7f777cb2fbba04fcd30eaa555f429ae";
 /// Where the recognizer's own binary lives on the device.
 pub const BINARY_PATH: &str = "/data/.r1metal/asr/nemo-speech";
 
@@ -63,8 +69,8 @@ pub fn ready_url() -> String {
     format!("http://{HOST}:{PORT}{READY}")
 }
 
-/// The most the device waits for its own server to come ready with the model, before it gives up on it.
-pub const READY_PATIENCE: Duration = Duration::from_secs(30);
+// The most the device waits for its own server to come ready with the model, before it gives up on it.
+const READY_PATIENCE: Duration = Duration::from_secs(30);
 /// The time between asks to a server that is not ready yet.
 pub const READY_POLL: Duration = Duration::from_millis(250);
 /// The time a server may stand with nothing asked of it before it is stopped, to give its memory back.
@@ -216,10 +222,8 @@ mod tests {
             panic!("no data chunk");
         };
         let size = u32::from_le_bytes(file[at + 4..at + 8].try_into().unwrap()) as usize;
-        let samples: Vec<i16> = file[at + 8..at + 8 + size]
-            .chunks_exact(2)
-            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
-            .collect();
+        let samples: Vec<i16> =
+            file[at + 8..at + 8 + size].as_chunks::<2>().0.iter().map(|pair| i16::from_le_bytes(*pair)).collect();
         assert_eq!(size, samples.len() * 2);
         (rate, samples)
     }
@@ -244,7 +248,10 @@ mod tests {
                 "4",
             ]
         );
-        assert!(args.windows(2).any(|pair| pair[0] == "--host" && pair[1] == HOST), "the loopback, and only the loopback");
+        assert!(
+            args.windows(2).any(|pair| pair[0] == "--host" && pair[1] == HOST),
+            "the loopback, and only the loopback"
+        );
         assert!(BINARY_PATH.starts_with("/data/.r1metal/asr/"), "the binary lives beside the model");
         assert_eq!(
             transcription_url(),
@@ -273,7 +280,11 @@ mod tests {
         assert!(samples.iter().any(|&sample| sample.unsigned_abs() > 500), "and the hum is in them");
         let silent = record(&[0i16; FRAME]);
         let (rate, none) = samples_of(&to_recognition_wav(&silent).unwrap());
-        assert_eq!((rate, none.len()), (RECOGNITION_RATE, 0), "a recording of nothing but its lead is a header of 16 kHz sound");
+        assert_eq!(
+            (rate, none.len()),
+            (RECOGNITION_RATE, 0),
+            "a recording of nothing but its lead is a header of 16 kHz sound"
+        );
     }
 
     #[test]
@@ -285,9 +296,9 @@ mod tests {
     #[test]
     fn request_form_parts() {
         let body = request_form("XYZ", &[0, 0, 0, 28, b'R', b'I', b'F', b'F'], "de-DE", "");
-        assert!(body.starts_with(
-            b"--XYZ\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nde-DE\r\n--XYZ\r\n"
-        ));
+        assert!(
+            body.starts_with(b"--XYZ\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nde-DE\r\n--XYZ\r\n")
+        );
         assert!(
             body.ends_with(b"name=\"file\"; filename=\"note.wav\"\r\nContent-Type: audio/wav\r\n\r\n\x00\x00\x00\x1CRIFF\r\n--XYZ--\r\n"),
             "{:?}",
@@ -301,7 +312,10 @@ mod tests {
         let quiet = String::from_utf8_lossy(&request_form("XYZ", b"wav", "  ", " Anna ")).into_owned();
         assert!(quiet.contains("name=\"prompt\"\r\n\r\nAnna\r\n") && !quiet.contains("language"), "{quiet}");
         let plain = String::from_utf8_lossy(&request_form("XYZ", b"wav", "", "")).into_owned();
-        assert_eq!(plain, "--XYZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.wav\"\r\nContent-Type: audio/wav\r\n\r\nwav\r\n--XYZ--\r\n");
+        assert_eq!(
+            plain,
+            "--XYZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.wav\"\r\nContent-Type: audio/wav\r\n\r\nwav\r\n--XYZ--\r\n"
+        );
     }
 
     #[test]

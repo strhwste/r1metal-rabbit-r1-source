@@ -19,6 +19,7 @@ pub(super) mod pin;
 mod pokedex;
 pub(super) mod power;
 pub(super) mod reader;
+mod recognizer;
 pub(super) mod roll;
 pub(super) mod rundowns;
 pub(super) mod safe;

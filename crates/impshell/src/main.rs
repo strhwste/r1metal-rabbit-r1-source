@@ -30,6 +30,7 @@ mod pid1;
 mod pokedex;
 mod pool;
 mod power;
+mod recognizer;
 mod router;
 mod rundown;
 mod signal;

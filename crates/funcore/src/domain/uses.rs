@@ -25,6 +25,8 @@ pub enum Use {
     Chat,
     // The conversation's thread forgotten.
     Forget,
+    // The device's own recognizer fetched.
+    Recognizer,
 }
 
 impl Use {
@@ -34,6 +36,7 @@ impl Use {
             Use::Robot => "robot",
             Use::Chat => "chat",
             Use::Forget => "forget",
+            Use::Recognizer => "recognizer",
             Use::Open(destination) => match destination {
                 Destination::PhotoCamera => "photo",
                 Destination::VideoCamera => "video",
