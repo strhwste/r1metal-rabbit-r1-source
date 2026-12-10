@@ -17,7 +17,7 @@ firmware does with them.
 
 | Piece | Where it comes from | What it is |
 |---|---|---|
-| `nemo-speech` | [NVIDIA/NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp) at `abb0523d8c9cd47737ebf0f6cbe389e5537ff0f8`, built by `scripts/build-asr.sh` with [patches/](patches/) | A fully static aarch64 executable, ~25 MB, no dynamic loader, no runtime downloads |
+| `nemo-speech` | [NVIDIA/NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp) at `abb0523d8c9cd47737ebf0f6cbe389e5537ff0f8`, built by `scripts/build-asr.sh` with [patches/](patches/) | A fully static aarch64 executable, ~9 MB, no dynamic loader, ggml built for plain ARMv8-A (the Cortex-A53), no runtime downloads |
 | `nemotron-3.5-asr-streaming-0.6b.q8_0.gguf` | [nvidia/nemotron-3.5-asr-streaming-0.6b](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) at revision `1c8deaecc64b91f034d73e08dd8b64625eb3395d` | 741,548,352 bytes, SHA-256 `a5c435f294eea8f88ce68dd27b8c3bfea7f777cb2fbba04fcd30eaa555f429ae`; 16 kHz mono in, streaming RNNT out |
 | SentencePiece | [google/sentencepiece](https://github.com/google/sentencepiece) at `31646a467d2051eb904e0b45de3a73e91fe1c1e3` | Built static into `nemo-speech`; never runs on its own |
 

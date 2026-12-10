@@ -78,6 +78,9 @@ fi
 git -C "$NEIMO_DIR" cat-file -e "$NEIMO_COMMIT^{commit}" 2> /dev/null ||
     git -C "$NEIMO_DIR" fetch --depth 1 origin "$NEIMO_COMMIT"
 git -C "$NEIMO_DIR" checkout --quiet "$NEIMO_COMMIT"
+# The submodules the ASR server builds from, at the commits the pinned one names:
+# llama.cpp, which also provides ggml, and cpp-httplib for the HTTP server.
+git -C "$NEIMO_DIR" submodule update --init --depth 1 llama.cpp third_party/cpp-httplib
 
 # The patch, applied once: a forward check that passes applies it, one that
 # fails only when a reverse check passes leaves it be, and anything else stops.
@@ -112,17 +115,25 @@ if [[ ! -f $SPM_PREFIX/lib/libsentencepiece.a ]]; then
 fi
 
 # nemo-speech with the ASR pipeline and the HTTP server, statically: the cpu-asr
-# preset plus what the R1 needs of it. The static-link flags ride in on a fresh
-# configure only, so a build directory that stands is configured as it is; the
+# preset plus what the R1 needs of it. ggml is built for plain ARMv8-A, the
+# Cortex-A53's, never for the building CPU: a native build on an Apple or other
+# newer core would take dot product, int8 matrix and fp16 instructions the R1
+# does not have. The static-link flags ride in on a fresh
+# configure only, so a build directory that stands is configured as it is, and
+# they are named on that configure whether or not a toolchain file is, since a
+# native build on aarch64 Linux reads none; the
 # -fopenmp in the standard libraries lands at the end of the link line, where
 # the static libgomp's symbols resolve.
-if [[ ! -d $NEIMO_DIR/build/cpu-asr ]]; then
+if [[ ! -f $NEIMO_DIR/build/cpu-asr/build.ninja ]]; then
     (
         cd "$NEIMO_DIR"
         cmake --preset cpu-asr \
             ${toolchain_file[@]+"${toolchain_file[@]}"} \
             -DNEMO_SPEECH_BUILD_HTTP=ON \
             -DNEMO_SPEECH_ASR_LIB_TYPE=STATIC \
+            -DCMAKE_EXE_LINKER_FLAGS="-static -fopenmp" \
+            -DGGML_NATIVE=OFF \
+            -DGGML_CPU_ARM_ARCH=armv8-a \
             -DBUILD_SHARED_LIBS=OFF \
             -DCMAKE_C_STANDARD_LIBRARIES=-fopenmp \
             -DCMAKE_CXX_STANDARD_LIBRARIES=-fopenmp
@@ -136,6 +147,16 @@ install -d "$OUT"
 install -m 0755 "$NEIMO_DIR/build/cpu-asr/bin/nemo-speech" "$OUT/nemo-speech"
 if command -v file > /dev/null; then
     file "$OUT/nemo-speech"
+fi
+# The R1 has no dynamic loader: an executable whose program headers ask for one
+# (PT_INTERP, type 3) is no artifact. Read with the host's Python, which every
+# build host here has, as readelf is missing on a macOS host.
+if python3 -c 'import struct,sys; d=open(sys.argv[1],"rb").read(); o,n=struct.unpack_from("<Q",d,32)[0],struct.unpack_from("<H",d,56)[0]; sys.exit(any(struct.unpack_from("<I",d,o+56*i)[0]==3 for i in range(n)))' "$OUT/nemo-speech"; then
+    :
+else
+    echo "$OUT/nemo-speech asks for a dynamic loader; the R1 has none" >&2
+    rm -f "$OUT/nemo-speech"
+    exit 1
 fi
 
 # The model, fetched once and kept only whole and as pinned.

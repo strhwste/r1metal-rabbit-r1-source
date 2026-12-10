@@ -15,8 +15,8 @@ use core::fmt;
 const BINARY_URL: &str =
     "https://github.com/strhwste/r1metal-rabbit-r1-source/releases/download/asr-nemo-speech-abb0523/nemo-speech";
 // The server's size in bytes, and its SHA-256 in hex, as `scripts/build-asr.sh` builds it from the pinned commit.
-const BINARY_BYTES: u64 = 0;
-const BINARY_SHA256: &str = "";
+const BINARY_BYTES: u64 = 9_109_424;
+const BINARY_SHA256: &str = "87efb378c18e69e27be14b219a55cb25901089ba5cdc3e8c163da39193e58e03";
 
 // The redirects followed: a release and the model each send the asker on to their storage once.
 const MAX_HOPS: usize = 4;
@@ -285,6 +285,9 @@ mod tests {
             "fetched under TLS"
         );
         assert!(FILES[0].is_program && !FILES[1].is_program, "the server runs, the model is read");
-        assert_eq!(FILES[1].sha256.len(), 64);
+        assert!(
+            FILES.iter().all(|file| file.bytes > 0 && file.sha256.len() == 64),
+            "each pinned by its size and SHA-256"
+        );
     }
 }
