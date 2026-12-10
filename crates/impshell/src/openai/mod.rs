@@ -18,6 +18,7 @@ use crate::wifi::radio::{Hold, NetworkDown, Online};
 use crate::{clock, crypto, log};
 use r1_funcore::base::time::Moment;
 use r1_funcore::codec::form::{self, BOUNDARY_BYTES};
+use r1_funcore::domain::settings::Stt;
 use r1_funcore::openai::account::{State, Terms};
 use r1_funcore::openai::fault::Fault;
 use r1_funcore::openai::key;
@@ -38,6 +39,7 @@ struct Shared {
     online: Online,
     pool: Pool,
     state: Mutex<State>,
+    stt: Mutex<Stt>,
     ledger_return: Condvar,
 }
 
@@ -49,7 +51,14 @@ impl Account {
     /// The account whose key and ledger are on `data`, which reaches the services through `online`.
     pub fn new(data: Data, online: Online) -> Account {
         let state = Mutex::new(State::default());
-        Account(Arc::new(Shared { data, online, pool: Pool::default(), state, ledger_return: Condvar::new() }))
+        Account(Arc::new(Shared {
+            data,
+            online,
+            pool: Pool::default(),
+            state,
+            stt: Mutex::new(Stt::Local),
+            ledger_return: Condvar::new(),
+        }))
     }
 
     fn read_key(&self) -> io::Result<Option<String>> {
@@ -82,6 +91,16 @@ impl Account {
     /// Takes the owner's terms: each use's model and the month's limit.
     pub fn set_terms(&self, terms: Terms) {
         lock(&self.0.state).terms = terms;
+    }
+
+    /// Takes the owner's word for where a recording's words are written down: on the device, or at a remote endpoint.
+    pub fn set_stt(&self, stt: Stt) {
+        *lock(&self.0.stt) = stt;
+    }
+
+    /// Where a recording's words are written down.
+    pub fn stt(&self) -> Stt {
+        *lock(&self.0.stt)
     }
 
     fn thinking(&self, task: Task) -> Thinking {

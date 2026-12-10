@@ -37,7 +37,9 @@ pub(crate) fn await_turn<T>(
     wait(&mut vec![sys::readable(waiter.fd())], down, None).map(drop)
 }
 
-pub(super) struct Wire {
+// A bare TCP connection, in the clear. It is `crate`-visible because the device's own recognizer's stream,
+// which carries no TLS, holds one in a variant the rest of the crate can see.
+pub(crate) struct Wire {
     tcp: TcpStream,
     pub(super) down: NetworkDown,
     pub(super) timeout: Duration,

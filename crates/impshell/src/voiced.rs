@@ -79,8 +79,14 @@ impl<J: Worker> Shared<J> {
             Query::Text(words) => Ok(words),
             Query::Voice { sound, seconds } => {
                 self.set_phase(Phase::Writing);
-                openai::transcript::transcribe(&self.account, down, (&sound, seconds), subject, on_words)
-                    .inspect_err(|fault| log!("{unwritten}: {fault}"))
+                // Where words are written down on the device itself, the recognizer reads the sound in the clear
+                // over the loopback; nowhere else it goes to a remote service, for now the one it has always used.
+                if self.account.stt().is_local() {
+                    crate::asr::transcribe(down, &sound).inspect_err(|fault| log!("{unwritten}: {fault}"))
+                } else {
+                    openai::transcript::transcribe(&self.account, down, (&sound, seconds), subject, on_words)
+                        .inspect_err(|fault| log!("{unwritten}: {fault}"))
+                }
             }
         }
     }

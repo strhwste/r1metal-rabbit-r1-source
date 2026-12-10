@@ -120,6 +120,57 @@ pub(crate) fn serve_answers(path: &str, answers: Vec<Vec<u8>>) -> (Target, Recei
     (target, receiver)
 }
 
+// A server in the clear on the loopback: the device's own recognizer is reached without TLS, so its target is an `http` one.
+pub(crate) fn listen_plain(path: &str) -> (Target, TcpListener) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let target = Target::parse(&format!("http://{}{path}", listener.local_addr().unwrap())).unwrap();
+    (target, listener)
+}
+
+// Reads one request, its head and body, from a connection in the clear.
+pub(crate) fn plain_head(connection: &mut TcpStream) -> Option<(String, Vec<u8>)> {
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        let mut byte = [0u8];
+        if connection.read(&mut byte).ok()? == 0 {
+            return None;
+        }
+        head.push(byte[0]);
+    }
+    let head = String::from_utf8(head).unwrap();
+    let length = head
+        .lines()
+        .find_map(|line| line.strip_prefix("Content-Length: "))
+        .map_or(0, |length| length.trim().parse().unwrap());
+    let mut body = vec![0u8; length];
+    connection.read_exact(&mut body).unwrap();
+    Some((head, body))
+}
+
+// A server in the clear on the loopback that answers each request with the next of `answers`, telling what it was asked.
+pub(crate) fn serve_plain_answers(path: &str, answers: Vec<Vec<u8>>) -> (Target, Receiver<Vec<Request>>) {
+    let (target, listener) = listen_plain(path);
+    let (sender, receiver) = mpsc::channel();
+    let shared = Arc::new(Mutex::new((answers.into_iter(), Vec::new())));
+    thread::spawn(move || {
+        for (number, tcp) in listener.incoming().enumerate() {
+            let (mut tcp, shared, sender) = (tcp.unwrap(), Arc::clone(&shared), sender.clone());
+            thread::spawn(move || {
+                while let Some((request, body)) = plain_head(&mut tcp) {
+                    let mut guard = lock(&shared);
+                    let answer = guard.0.next().unwrap();
+                    guard.1.push((number, request, body));
+                    let requests = (guard.0.len() == 0).then(|| guard.1.clone());
+                    drop(guard);
+                    let _ = tcp.write_all(&answer);
+                    requests.into_iter().for_each(|requests| sender.send(requests).unwrap());
+                }
+            });
+        }
+    });
+    (target, receiver)
+}
+
 pub(crate) fn head(connection: &mut Connection) -> Option<(String, Vec<u8>)> {
     let mut head = Vec::new();
     while !head.ends_with(b"\r\n\r\n") {

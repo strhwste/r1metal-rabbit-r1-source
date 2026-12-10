@@ -34,6 +34,7 @@ impl App {
         self.parts.editor.set_schedule(self.ui.edition_setting());
         if let Some(settings) = self.settings.change(self.ui.settings()) {
             self.parts.account.set_terms(settings.terms);
+            self.parts.account.set_stt(settings.stt);
             self.parts.chat.set_settings(settings);
             self.parts.drafts.set_voice(settings.is_said_voice);
             self.parts.pokedex.set_language(settings.pokedex);

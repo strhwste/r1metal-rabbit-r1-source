@@ -6,6 +6,7 @@ mod about;
 mod alloc_count;
 mod aloud;
 mod app;
+mod asr;
 mod backlog;
 mod bell;
 mod calls;

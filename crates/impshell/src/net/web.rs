@@ -10,7 +10,7 @@ use r1_funcore::net::to_web_line;
 use r1_funcore::signal::service::{NO_URL, Request};
 use std::error::Error;
 use std::io::{self, Read, Write};
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Instant;
 
 pub(super) fn bad_header_error() -> io::Error {
@@ -21,11 +21,29 @@ pub(super) fn truncated_error() -> io::Error {
     io::Error::new(io::ErrorKind::UnexpectedEof, "the server closed in the middle of what it sent")
 }
 
-/// Resolves the target's host, connects to the first address that answers and does the TLS handshake of `purpose`; `down` ends it.
+/// Resolves the target's host, connects to the first address that answers and does the TLS handshake of `purpose`; `down` ends it. A target reached in the clear is the device's own loopback address, reached with no naming and no TLS.
 pub fn reach(target: &Target, purpose: Purpose, down: &NetworkDown) -> io::Result<Stream> {
     let start = Instant::now();
+    if target.plain {
+        return plain(target, start, down);
+    }
     let addresses = names::resolve_all(&[&target.host], down).swap_remove(0)?;
     connect(target, &addresses, purpose, start, down)
+}
+
+// Connects in the clear to the device's own server at a loopback address: the recognizer alone is reached without naming or TLS.
+fn plain(target: &Target, start: Instant, down: &NetworkDown) -> io::Result<Stream> {
+    let host = if target.host.eq_ignore_ascii_case("::1") {
+        IpAddr::from(Ipv6Addr::LOCALHOST)
+    } else {
+        IpAddr::from(Ipv4Addr::LOCALHOST)
+    };
+    let addresses = [SocketAddr::new(host, target.port)];
+    let name_time = start.elapsed();
+    let (stream, peer, connect_time) = Stream::plain(&addresses, start, down)?;
+    let (tls, tls_ms) = (stream.to_log_text(), start.elapsed().as_millis());
+    log!("{}", to_web_line(&target.host, name_time.as_millis(), &peer, connect_time.as_millis(), &tls, tls_ms));
+    Ok(stream)
 }
 
 /// Connects to the first of the target's `addresses` that answers, in the order to try them, and does the TLS handshake of `purpose`; the log tells its times from `start`.
