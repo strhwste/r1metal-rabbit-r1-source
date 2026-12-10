@@ -124,8 +124,8 @@ impl Tools {
     }
 }
 
-/// The most bytes a remote endpoint's address may take, the settings keeping it inline.
-pub const STT_ADDRESS_MAX: usize = 128;
+// The most bytes a remote endpoint's address may take, the settings keeping it inline.
+const STT_ADDRESS_MAX: usize = 128;
 
 /// A remote endpoint's address, kept inline so that the settings stay `Copy`.
 #[derive(Clone, Copy)]
@@ -135,8 +135,8 @@ pub struct Address {
 }
 
 impl Address {
-    /// The address `word` holds, where it is neither empty nor longer than `STT_ADDRESS_MAX` bytes.
-    pub fn parse(word: &str) -> Option<Address> {
+    // The address `word` holds, where it is neither empty nor longer than `STT_ADDRESS_MAX` bytes.
+    fn parse(word: &str) -> Option<Address> {
         let bytes = word.as_bytes();
         if bytes.is_empty() || bytes.len() > STT_ADDRESS_MAX {
             return None;
@@ -146,8 +146,8 @@ impl Address {
         Some(address)
     }
 
-    /// The address as text.
-    pub fn as_str(&self) -> &str {
+    // The address as text.
+    fn as_str(&self) -> &str {
         core::str::from_utf8(&self.bytes[..self.len as usize]).unwrap_or("")
     }
 }
@@ -179,16 +179,16 @@ impl Stt {
     // The word the settings' file keeps the device's own server by.
     const LOCAL: &str = "local";
 
-    /// The word the settings' file keeps it by.
-    pub fn to_word(self) -> String {
+    // The word the settings' file keeps it by.
+    fn to_word(self) -> String {
         match self {
             Stt::Local => String::from(Self::LOCAL),
             Stt::Remote(address) => String::from(address.as_str()),
         }
     }
 
-    /// The `Stt` that `word` names: the device's own server, or a remote endpoint's address.
-    pub fn parse(word: &str) -> Option<Stt> {
+    // The `Stt` that `word` names: the device's own server, or a remote endpoint's address.
+    fn parse(word: &str) -> Option<Stt> {
         let word = word.trim();
         match word {
             Self::LOCAL => Some(Stt::Local),

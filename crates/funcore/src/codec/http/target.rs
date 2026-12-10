@@ -70,11 +70,6 @@ impl Target {
         Some(Target { host: host.to_string(), port, path, plain: is_clear })
     }
 
-    /// True where the target names the device itself: a loopback address or `localhost`, the one host the clear schemes reach.
-    pub fn is_loopback(&self) -> bool {
-        loopback(&self.host)
-    }
-
     pub(super) fn is_same_server(&self, other: &Target) -> bool {
         (self.host.as_str(), self.port, self.plain) == (other.host.as_str(), other.port, other.plain)
     }
@@ -191,10 +186,13 @@ mod tests {
             Some(("::1".into(), 443, "/socket".into(), true)),
             "brackets off, the device itself"
         );
-        assert!(Target::parse("http://127.0.0.1:8080/x").unwrap().is_loopback(), "the loopback, and only the loopback");
+        assert!(
+            loopback(&Target::parse("http://127.0.0.1:8080/x").unwrap().host),
+            "the loopback, and only the loopback"
+        );
         assert!(
             !Target::parse("https://127.0.0.1/x").unwrap().plain
-                && Target::parse("https://127.0.0.1/x").unwrap().is_loopback(),
+                && loopback(&Target::parse("https://127.0.0.1/x").unwrap().host),
             "the secure schemes still reach the device, and stay under TLS"
         );
         for none in [

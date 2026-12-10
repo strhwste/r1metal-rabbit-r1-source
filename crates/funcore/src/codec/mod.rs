@@ -14,7 +14,7 @@ pub(crate) mod picture;
 pub mod qr;
 pub mod vp8;
 pub(crate) mod vp9;
-pub mod wav;
+pub(crate) mod wav;
 pub(crate) mod zstd;
 
 /// Why a file's index, a parameter set or a slice is unusable.

@@ -26,8 +26,8 @@ fn put_mark(bytes: &mut Vec<u8>, mark: &[u8; 4]) {
     bytes.extend_from_slice(mark);
 }
 
-/// A file of `samples` at `rate` in one channel of 16 bit little endian sound, as a WAVE upload takes it.
-pub fn encode(samples: &[i16], rate: u32) -> Vec<u8> {
+// A file of `samples` at `rate` in one channel of 16 bit little endian sound, as a WAVE upload takes it.
+pub(crate) fn encode(samples: &[i16], rate: u32) -> Vec<u8> {
     let data_bytes = samples.len() * 2;
     let mut bytes = Vec::with_capacity(44 + data_bytes);
     // The RIFF header: the mark, the size of what follows it, and the form type.

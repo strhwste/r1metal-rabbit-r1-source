@@ -121,14 +121,14 @@ pub(crate) fn serve_answers(path: &str, answers: Vec<Vec<u8>>) -> (Target, Recei
 }
 
 // A server in the clear on the loopback: the device's own recognizer is reached without TLS, so its target is an `http` one.
-pub(crate) fn listen_plain(path: &str) -> (Target, TcpListener) {
+fn listen_plain(path: &str) -> (Target, TcpListener) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let target = Target::parse(&format!("http://{}{path}", listener.local_addr().unwrap())).unwrap();
     (target, listener)
 }
 
 // Reads one request, its head and body, from a connection in the clear.
-pub(crate) fn plain_head(connection: &mut TcpStream) -> Option<(String, Vec<u8>)> {
+fn plain_head(connection: &mut TcpStream) -> Option<(String, Vec<u8>)> {
     let mut head = Vec::new();
     while !head.ends_with(b"\r\n\r\n") {
         let mut byte = [0u8];
