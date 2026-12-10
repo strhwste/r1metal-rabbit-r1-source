@@ -6,6 +6,7 @@
 
 use crate::base::resample::Resampler;
 use crate::codec::{Flaw, aac, form::Form, wav};
+use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
@@ -49,6 +50,11 @@ pub fn serve_args() -> Vec<String> {
         "--threads".to_string(),
         THREADS.to_string(),
     ]
+}
+
+/// The URL of the transcription endpoint, in the clear as only the device's own loopback address takes.
+pub fn transcription_url() -> String {
+    format!("http://{HOST}:{PORT}{TRANSCRIPTIONS}")
 }
 
 /// The sound of a recording as the recognizer takes it: one channel at `RECOGNITION_RATE`, in a WAVE file.
@@ -182,6 +188,11 @@ mod tests {
         );
         assert!(args.windows(2).any(|pair| pair[0] == "--host" && pair[1] == HOST), "the loopback, and only the loopback");
         assert!(BINARY_PATH.starts_with("/data/.r1metal/asr/"), "the binary lives beside the model");
+        assert_eq!(
+            transcription_url(),
+            "http://127.0.0.1:8080/v1/audio/transcriptions",
+            "the endpoint the local path posts to, in the clear as only the loopback takes"
+        );
     }
 
     #[test]

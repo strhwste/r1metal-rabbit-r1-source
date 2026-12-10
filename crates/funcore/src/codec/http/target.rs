@@ -8,6 +8,11 @@ fn is_plain(text: &str) -> bool {
     !text.chars().any(|character| character.is_control() || character == ' ')
 }
 
+// The hosts that name the device itself — the loopback addresses and `localhost` — which the clear schemes may reach.
+fn loopback(host: &str) -> bool {
+    matches!(host, "127.0.0.1" | "::1") || host.eq_ignore_ascii_case("localhost")
+}
+
 // The host and port an authority names (RFC 3986, 3.2): an IPv6 address in brackets, which it leaves off, and the port `default` where none is written; none for what names no server.
 pub(crate) fn parse_authority(authority: &str, default: u16) -> Option<(&str, u16)> {
     let (host, port) = match authority.strip_prefix('[') {
@@ -31,7 +36,7 @@ pub(crate) fn parse_authority(authority: &str, default: u16) -> Option<(&str, u1
     Some((host, port))
 }
 
-/// A URL under TLS, taken apart.
+/// A URL taken apart: under TLS, or in the clear to the device's own loopback address.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Target {
     /// A name, or an IPv6 address without its brackets.
@@ -39,27 +44,39 @@ pub struct Target {
     pub port: u16,
     /// The path and query, as the request line takes them.
     pub path: String,
+    /// Reached in the clear, without TLS: an `http` or `ws` URL, which only the device's own loopback address takes.
+    pub plain: bool,
 }
 
 impl Target {
-    /// Parses an `https` or `wss` URL; none for any other scheme or a URL with a user.
+    /// Parses an `https` or `wss` URL, or an `http` or `ws` one only when its host is the device itself; none for any other scheme or a URL with a user.
     pub fn parse(url: &str) -> Option<Target> {
         let (scheme, rest) = url.split_once("://")?;
-        if !["https", "wss"].iter().any(|secure| scheme.eq_ignore_ascii_case(secure)) {
+        let is_secure = ["https", "wss"].iter().any(|secure| scheme.eq_ignore_ascii_case(secure));
+        let is_clear = ["http", "ws"].iter().any(|clear| scheme.eq_ignore_ascii_case(clear));
+        if !is_secure && !is_clear {
             return None;
         }
         let rest = rest.split_once('#').map_or(rest, |(address, _)| address);
         let (authority, path) = rest.find(['/', '?']).map_or((rest, ""), |at| rest.split_at(at));
         let (host, port) = parse_authority(authority, PORT)?;
+        if !is_secure && !loopback(host) {
+            return None;
+        }
         if !is_plain(path) {
             return None;
         }
         let path = if path.starts_with('/') { path.to_string() } else { format!("/{path}") };
-        Some(Target { host: host.to_string(), port, path })
+        Some(Target { host: host.to_string(), port, path, plain: is_clear })
+    }
+
+    /// True where the target names the device itself: a loopback address or `localhost`, the one host the clear schemes reach.
+    pub fn is_loopback(&self) -> bool {
+        loopback(&self.host)
     }
 
     pub(super) fn is_same_server(&self, other: &Target) -> bool {
-        (self.host.as_str(), self.port) == (other.host.as_str(), other.port)
+        (self.host.as_str(), self.port, self.plain) == (other.host.as_str(), other.port, other.plain)
     }
 
     pub(super) fn authority(&self) -> String {
@@ -126,7 +143,7 @@ mod tests {
         assert_eq!(
             [target("http://example.org/"), target("HTTP://example.org:443/"), target("ws://192.0.2.7:9000/")],
             [None, None, None],
-            "nothing in the clear"
+            "nothing in the clear to a host that is not the device itself"
         );
         for none in [
             "example.org",
@@ -161,6 +178,32 @@ mod tests {
     }
 
     #[test]
+    fn the_clear_schemes_reach_the_device_itself() {
+        let parsed = |url: &str| Target::parse(url).map(|target| (target.host, target.port, target.path, target.plain));
+        assert_eq!(
+            parsed("http://127.0.0.1:8080/v1/audio/transcriptions"),
+            Some(("127.0.0.1".into(), 8080, "/v1/audio/transcriptions".into(), true)),
+            "the recognizer's own endpoint, in the clear"
+        );
+        assert_eq!(parsed("http://localhost:8080/x"), Some(("localhost".into(), 8080, "/x".into(), true)));
+        assert_eq!(parsed("ws://[::1]/socket"), Some(("::1".into(), 443, "/socket".into(), true)), "brackets off, the device itself");
+        assert!(Target::parse("http://127.0.0.1:8080/x").unwrap().is_loopback(), "the loopback, and only the loopback");
+        assert!(
+            !Target::parse("https://127.0.0.1/x").unwrap().plain && Target::parse("https://127.0.0.1/x").unwrap().is_loopback(),
+            "the secure schemes still reach the device, and stay under TLS"
+        );
+        for none in [
+            "http://example.org/",
+            "ws://192.0.2.7:9000/",
+            "http://[2001:db8::1]/",
+            "ftp://127.0.0.1/",
+            "http://user@127.0.0.1/",
+        ] {
+            assert_eq!(target(none), None, "{none}");
+        }
+    }
+
+    #[test]
     fn same_server() {
         let parsed = |url: &str| Target::parse(url).unwrap();
         let server = parsed("https://example.org/v1/responses");
@@ -173,6 +216,11 @@ mod tests {
             !parsed("https://example.org:8443/").is_same_server(&server)
                 && !parsed("https://example.net/").is_same_server(&server),
             "another port, another host"
+        );
+        let device = parsed("http://127.0.0.1:8080/x");
+        assert!(
+            !parsed("https://127.0.0.1:8080/x").is_same_server(&device),
+            "the clear and the TLS to one address are not one server, so a connection is not lent across them"
         );
     }
 
