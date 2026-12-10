@@ -79,7 +79,11 @@ impl Stream {
     }
 
     // Connects in the clear to the first of `addresses` that answers, with no TLS and no name: the device's own recognizer on the loopback alone.
-    pub(super) fn plain(addresses: &[SocketAddr], start: Instant, down: &NetworkDown) -> io::Result<(Stream, String, Duration)> {
+    pub(super) fn plain(
+        addresses: &[SocketAddr],
+        start: Instant,
+        down: &NetworkDown,
+    ) -> io::Result<(Stream, String, Duration)> {
         let wire = dial::connect(addresses, down)?;
         let (peer, connect_time) = (wire.peer(), start.elapsed());
         Ok((Stream::Plain(wire), peer, connect_time))

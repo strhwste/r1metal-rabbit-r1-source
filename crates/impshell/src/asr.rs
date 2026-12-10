@@ -9,8 +9,8 @@
 
 use crate::log;
 use crate::net::web;
-use crate::sys;
 use crate::sync;
+use crate::sys;
 use crate::wifi::radio::NetworkDown;
 use r1_funcore::asr;
 use r1_funcore::base::time::NANOS_PER_MS;
@@ -66,8 +66,9 @@ pub fn transcribe(down: &NetworkDown, recording: &[u8]) -> Result<String, Fault>
     let sound = asr::to_recognition_wav(recording)
         .map_err(|flaw| Fault::Temporary(format!("the recording is no sound the recognizer can read: {flaw}")))?;
     wait_for_server(down)?;
-    let target = Target::parse(&asr::transcription_url())
-        .ok_or_else(|| Fault::Temporary(format!("{} is no address of the device's own recognizer", asr::transcription_url())))?;
+    let target = Target::parse(&asr::transcription_url()).ok_or_else(|| {
+        Fault::Temporary(format!("{} is no address of the device's own recognizer", asr::transcription_url()))
+    })?;
     let words = ask(down, &target, &sound)?;
     let _ = used();
     Ok(words)
@@ -129,7 +130,9 @@ fn watch_loop() {
                     started_ns: *started_ns,
                     down: asked.unwrap_or_else(|| down.clone()),
                 }),
-                Some(Standing::Ready { pid, last_used_ns }) => Some(Next::Ready { pid: *pid, last_used_ns: *last_used_ns }),
+                Some(Standing::Ready { pid, last_used_ns }) => {
+                    Some(Next::Ready { pid: *pid, last_used_ns: *last_used_ns })
+                }
                 Some(Standing::Failed) => None,
             }
         };
@@ -280,10 +283,11 @@ fn ask(down: &NetworkDown, target: &Target, sound: &[u8]) -> Result<String, Faul
     let body = asr::request_form(&boundary, sound, "", "");
     let mut stream = web::reach(target, Purpose::Http, down)?;
     stream.set_timeout(TIMEOUT);
-    let (status, answer) = web::ask_once(stream, (POST, target), (&[("Content-Type", kind.as_str())], &body), |answer| {
-        let body = answer.read_checked(|bytes| check_length(bytes).map_err(io::Error::other))?;
-        Ok((answer.head.status, body))
-    })?;
+    let (status, answer) =
+        web::ask_once(stream, (POST, target), (&[("Content-Type", kind.as_str())], &body), |answer| {
+            let body = answer.read_checked(|bytes| check_length(bytes).map_err(io::Error::other))?;
+            Ok((answer.head.status, body))
+        })?;
     let transcript = parse_answer(&answer).map_err(|error| error.to_fault(status))?;
     log!(
         "asr: {} bytes of sound written down as {} characters in {} ms, on the device",
@@ -308,7 +312,8 @@ mod tests {
     // An answer of the recognizer: its words as JSON.
     fn answer_of(words: &str) -> Vec<u8> {
         let body = format!("{{\"text\":\"{words}\"}}");
-        let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len());
+        let head =
+            format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len());
         [head.into_bytes(), body.into_bytes()].concat()
     }
 
@@ -324,10 +329,13 @@ mod tests {
         let requests = receiver.recv().unwrap();
         let head = &requests[0].1;
         assert!(head.starts_with("POST /v1/audio/transcriptions HTTP/1.1\r\n"), "{head}");
-        assert!(head.contains(&format!("\r\nContent-Type: multipart/form-data; boundary=")), "{head}");
+        assert!(head.contains("\r\nContent-Type: multipart/form-data; boundary="), "{head}");
         assert!(!head.contains("Authorization"), "no key is sent to the device's own recognizer");
         let body = String::from_utf8_lossy(&requests[0].2);
-        assert!(body.contains("name=\"file\"") && body.contains("a little sound"), "the sound goes as a form's file: {body}");
+        assert!(
+            body.contains("name=\"file\"") && body.contains("a little sound"),
+            "the sound goes as a form's file: {body}"
+        );
     }
 
     #[test]

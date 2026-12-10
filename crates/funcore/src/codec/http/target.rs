@@ -186,10 +186,15 @@ mod tests {
             "the recognizer's own endpoint, in the clear"
         );
         assert_eq!(parsed("http://localhost:8080/x"), Some(("localhost".into(), 8080, "/x".into(), true)));
-        assert_eq!(parsed("ws://[::1]/socket"), Some(("::1".into(), 443, "/socket".into(), true)), "brackets off, the device itself");
+        assert_eq!(
+            parsed("ws://[::1]/socket"),
+            Some(("::1".into(), 443, "/socket".into(), true)),
+            "brackets off, the device itself"
+        );
         assert!(Target::parse("http://127.0.0.1:8080/x").unwrap().is_loopback(), "the loopback, and only the loopback");
         assert!(
-            !Target::parse("https://127.0.0.1/x").unwrap().plain && Target::parse("https://127.0.0.1/x").unwrap().is_loopback(),
+            !Target::parse("https://127.0.0.1/x").unwrap().plain
+                && Target::parse("https://127.0.0.1/x").unwrap().is_loopback(),
             "the secure schemes still reach the device, and stay under TLS"
         );
         for none in [
