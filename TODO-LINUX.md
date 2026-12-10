@@ -82,6 +82,16 @@ same way opencode's own QR login does. Record every decision here before buildin
   `docs/app/openai.md` (the "Every paid service r1metal uses is OpenAI's" line) once the
   base URL is configurable. Same-commit facts parity.
 
+## Owner's answers (2026-12-10)
+
+- **Device:** the R1 runs Rabbit OS with a **locked** bootloader. The unlock is the owner's to do, in Rabbit OS (developer mode, then the unlock under device modification, online); the device test waits until then.
+- **Order:** step 8 (download button) comes before any flash, so that a fresh flash with `stt_backend local` has a way to the recognizer. Phase 4 joins this work: own OpenAI-compatible endpoint + API key, Tailscale and opencode, all brought over by QR, none typed.
+- **Binary hosting (step 4 answered):** a GitHub release of the fork `strhwste/r1metal-rabbit-r1-source`; the firmware pins its URL and SHA-256 as constants, the owner uploads the file.
+- **Tailscale:** `tailscaled` runs **on the R1** as a supervised process of its own (as `nemo-speech` is), userspace networking, auth key by QR. A plain WireGuard config cannot join a tailnet (Tailscale needs its control plane), so the existing `Scan::Tunnel` does not cover it. Deviation: a third-party binary and a loopback proxy on the device.
+- **Plain HTTP (step 14 answered):** allowed **only** for tailnet addresses, `100.64.0.0/10` and names under `.ts.net`; the path is WireGuard-encrypted. Everywhere else TLS stays required. Deviation from "HTTP and WebSocket under TLS only".
+- **opencode (step 17 answered):** the R1 is a **voice client** of an `opencode serve` on another machine: speech in, the reply read aloud. Pairing by the QR that `opencode pair` prints (a one-use link `http://HOST:PORT/auth/connect/CODE`, 5 minutes; a JSON request to it returns a session token used as the password, basic auth user `opencode`). API per opencode.ai/docs/server: `POST /api/session`, `POST /api/session/{id}/prompt` (returns once queued), `POST /api/experimental/session/{id}/wait`, `GET /api/session/{id}/message`, events on `GET /api/event`. The prompt body's fields are not documented on that page: read them from opencode's OpenAPI before building.
+- **Build disk:** the Mac has ~11 GB free; the Lima VM's disk goes on the external `SANDISK USB` (exFAT, ~38 GB free, no sparse files, no unix sockets: only the disk image may lie there).
+
 ## Rules that do not change
 
 - Additive changes only; no cloud calls on the default path; ASR server loopback-only; no new network listeners.
