@@ -10,6 +10,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
+use core::time::Duration;
 
 /// The host the recognizer's server listens on, and only on: never a network interface.
 pub const HOST: &str = "127.0.0.1";
@@ -55,6 +56,63 @@ pub fn serve_args() -> Vec<String> {
 /// The URL of the transcription endpoint, in the clear as only the device's own loopback address takes.
 pub fn transcription_url() -> String {
     format!("http://{HOST}:{PORT}{TRANSCRIPTIONS}")
+}
+
+/// The URL of the readiness endpoint, in the clear as only the device's own loopback address takes.
+pub fn ready_url() -> String {
+    format!("http://{HOST}:{PORT}{READY}")
+}
+
+/// The most the device waits for its own server to come ready with the model, before it gives up on it.
+pub const READY_PATIENCE: Duration = Duration::from_secs(30);
+/// The time between asks to a server that is not ready yet.
+pub const READY_POLL: Duration = Duration::from_millis(250);
+/// The time a server may stand with nothing asked of it before it is stopped, to give its memory back.
+pub const IDLE_STANDING: Duration = Duration::from_secs(120);
+
+/// Whether a server asked for at `start_ns` has waited past its patience at `now_ns`.
+pub fn is_patience_spent(start_ns: u64, now_ns: u64) -> bool {
+    now_ns >= start_ns + READY_PATIENCE.as_nanos() as u64
+}
+
+/// Whether a server last used at `last_used_ns` has stood idle past its time at `now_ns`.
+pub fn is_idle(last_used_ns: u64, now_ns: u64) -> bool {
+    now_ns >= last_used_ns + IDLE_STANDING.as_nanos() as u64
+}
+
+/// The line of a server being started.
+pub fn to_starting_line() -> String {
+    "asr: the recognizer's server is started".to_string()
+}
+
+/// The line of a server that came ready, `millis` after it was asked for.
+pub fn to_ready_line(millis: u64) -> String {
+    format!("asr: the recognizer's server came ready in {millis} ms")
+}
+
+/// The line of a server that ended, by its wait status as `waitpid` left it: a signal, or an exit code.
+pub fn to_ended_line(status: i32) -> String {
+    let signal = status & 0x7f;
+    if signal != 0 {
+        format!("asr: the recognizer's server ended on signal {signal}")
+    } else {
+        format!("asr: the recognizer's server ended with exit code {}", (status >> 8) & 0xff)
+    }
+}
+
+/// The line of a server stopped after standing idle.
+pub fn to_idle_line() -> String {
+    "asr: the recognizer's server stood idle and was stopped".to_string()
+}
+
+/// The line of a server that never came ready, and was stopped.
+pub fn to_unready_line() -> String {
+    "asr: the recognizer's server did not come ready in time and was stopped".to_string()
+}
+
+/// The line of a stay ended before it began: the recognizer is not on the device yet.
+pub fn to_missing_line() -> String {
+    "asr: the recognizer is not on the device yet; its server and model must be downloaded first".to_string()
 }
 
 /// The sound of a recording as the recognizer takes it: one channel at `RECOGNITION_RATE`, in a WAVE file.
@@ -193,6 +251,11 @@ mod tests {
             "http://127.0.0.1:8080/v1/audio/transcriptions",
             "the endpoint the local path posts to, in the clear as only the loopback takes"
         );
+        assert_eq!(
+            ready_url(),
+            "http://127.0.0.1:8080/ready",
+            "the endpoint the watch asks until the server comes ready"
+        );
     }
 
     #[test]
@@ -239,5 +302,37 @@ mod tests {
         assert!(quiet.contains("name=\"prompt\"\r\n\r\nAnna\r\n") && !quiet.contains("language"), "{quiet}");
         let plain = String::from_utf8_lossy(&request_form("XYZ", b"wav", "", "")).into_owned();
         assert_eq!(plain, "--XYZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.wav\"\r\nContent-Type: audio/wav\r\n\r\nwav\r\n--XYZ--\r\n");
+    }
+
+    #[test]
+    fn patience_and_idle_times() {
+        let second = 1_000_000_000;
+        assert!(!is_patience_spent(0, 0), "the asking itself is not past its patience");
+        assert!(!is_patience_spent(0, READY_PATIENCE.as_nanos() as u64 - 1), "one nanosecond short");
+        assert!(is_patience_spent(0, READY_PATIENCE.as_nanos() as u64), "at the patience, spent");
+        assert!(!is_patience_spent(5 * second, 6 * second), "a second after the asking is not spent");
+        assert!(is_patience_spent(0, 31 * second), "and a minute later, it is");
+        assert!(!is_idle(0, IDLE_STANDING.as_nanos() as u64 - 1), "one nanosecond of standing left");
+        assert!(is_idle(0, IDLE_STANDING.as_nanos() as u64), "at the idle time, idle");
+        assert!(!is_idle(10 * second, 129 * second), "a use at 10 s is not idle at 129 s");
+        assert!(is_idle(10 * second, 131 * second), "and at 131 s, it is");
+    }
+
+    #[test]
+    fn the_server_lines() {
+        assert_eq!(to_starting_line(), "asr: the recognizer's server is started");
+        assert_eq!(to_ready_line(8123), "asr: the recognizer's server came ready in 8123 ms");
+        assert_eq!(
+            to_ended_line(0x7f00),
+            "asr: the recognizer's server ended with exit code 127",
+            "an exit status carries the code in its high byte"
+        );
+        assert_eq!(to_ended_line(11), "asr: the recognizer's server ended on signal 11", "a signal in its low byte");
+        assert_eq!(to_idle_line(), "asr: the recognizer's server stood idle and was stopped");
+        assert_eq!(to_unready_line(), "asr: the recognizer's server did not come ready in time and was stopped");
+        assert_eq!(
+            to_missing_line(),
+            "asr: the recognizer is not on the device yet; its server and model must be downloaded first"
+        );
     }
 }
