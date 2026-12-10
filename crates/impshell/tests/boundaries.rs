@@ -90,7 +90,7 @@ const CORE: &str = "r1_funcore";
 const CORE_LAYERS: [&[&str]; 8] = [
     &["base"],
     &["crypto", "gfx", "codec"],
-    &["hw", "input", "fs", "net"],
+    &["hw", "input", "fs", "net", "asr"],
     &["storage"],
     &["logs", "cell", "openai", "signal"],
     &["wifi"],

@@ -5,6 +5,7 @@
 
 extern crate alloc;
 
+pub mod asr;
 pub mod base;
 pub mod cell;
 pub mod codec;
