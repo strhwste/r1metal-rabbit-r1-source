@@ -14,8 +14,20 @@
 
 ## Phase 1 — batch STT in the firmware
 
-- [ ] **5. funcore ASR module** (pure decisions, `no_std`, no syscalls): `nemo-speech serve` args (`--asr-model`, `--device cpu`, `--host 127.0.0.1`, `--port 8080`, `--no-ui`, `--threads`; no `--keep-resident` exists), loopback endpoints (`/health`, `/ready`, `/v1/audio/transcriptions`), download manifest (model: HF `nvidia/nemotron-3.5-asr-streaming-0.6b` @ `1c8deaecc64b91f034d73e08dd8b64625eb3395d`, 741,548,352 bytes, SHA-256 `a5c435f294eea8f88ce68dd27b8c3bfea7f777cb2fbba04fcd30eaa555f429ae`; device paths under `/data/.r1metal/asr/`). Tests native.
-- [ ] **6. Local batch STT path**: 16 kHz mono PCM16 capture (WAV) branch at `Shared::write_down` in `crates/impshell/src/voiced.rs` (~line 70); remote path keeps m4a AAC untouched; local path books nothing in the usage ledger. `parse_answer` already reads the local server's `{"text":...}` shape.
+- [x] **5. funcore ASR module** (pure decisions, `no_std`, no syscalls): `nemo-speech serve` args (`--asr-model`, `--device cpu`, `--host 127.0.0.1`, `--port 8080`, `--no-ui`, `--threads`; no `--keep-resident` exists), loopback endpoints (`/health`, `/ready`, `/v1/audio/transcriptions`), download manifest (model: HF `nvidia/nemotron-3.5-asr-streaming-0.6b` @ `1c8deaecc64b91f034d73e08dd8b64625eb3395d`, 741,548,352 bytes, SHA-256 `a5c435f294eea8f88ce68dd27b8c3bfea7f777cb2fbba04fcd30eaa555f429ae`; device paths under `/data/.r1metal/asr/`). Tests native.
+  - **Done:** `crates/funcore/src/asr.rs` — `serve_args`, `HOST`/`PORT`/`THREADS`/`RECOGNITION_RATE`, `HEALTH`/`READY`/`TRANSCRIPTIONS`, `MODEL_PATH`/`MODEL_URL`/`MODEL_BYTES`/`MODEL_SHA256`, `to_recognition_wav` (m4a→decode→lead→48→16 kHz→WAV), `request_form` (WAV + language + prompt). Layer 3 (`&["hw","input","fs","net","asr"]` in `boundaries.rs`), `pub mod asr;` in `lib.rs`. 4 tests pass; full funcore suite 2517 passed / 0 failed / 8 ignored (baseline 2511 + 2 wav + 4 asr).
+  - **Deviation recorded:** the WAV form builder lives in `asr.rs` (not beside the WAV encoder in `codec/wav.rs`) — the form is a recognizer decision (language/prompt fields, `note.wav` name), the encoder is a format; one home each. `to_recognition_wav` reuses `codec::aac::{read_track, Config, Decoder, track_samples}` + `base::resample::Resampler` + `codec::wav::encode` + `codec::form::Form`, all `pub(crate)`/`pub` crate-reachable.
+  - **API note for step 7 (supervisor):** `serve_args()` returns the arguments *behind* the binary (`"serve"` first); the supervisor spawns `BINARY_PATH` with those args (`/data/.r1metal/asr/nemo-speech`, a constant beside `MODEL_PATH`). `to_recognition_wav` returns `Err(Flaw)` for what is no recording; `request_form(boundary, wav, language, prompt)` omits empty language/prompt fields.
+  - **Confirmed against upstream `docs/server.md` + `docs/api.md`** (pinned commit `abb0523`): serve defaults `--host 127.0.0.1 --port 8080`; `--no-ui` disables the playground; `--threads N` (default 4). Readiness is `GET /ready` → `{"ready": true, ...}`, **503 while not ready**; `GET /health` → `{"status":"ok",...}`; both unauthenticated. Transcription is `POST /v1/audio/transcriptions`, multipart, field `file` = **RIFF/WAVE** (PCM16 or float32, 8–96 kHz, mono or stereo→downmixed), **not** m4a/AAC; `language` = a language code (model default otherwise); `prompt` = one boosted phrase; `automatic_punctuation` defaults true. Response `{"text":"..."}` (json) — the exact shape `openai::transcript::parse_answer` already reads. The server binds loopback by default; keep it there.
+- [ ] **6. Local batch STT path**: branch at `Shared::write_down` in `crates/impshell/src/voiced.rs` (~line 70); remote path keeps m4a AAC untouched; local path books nothing in the usage ledger.
+  - **Design decision (derived, record it):** `write_down` receives the finished **m4a/AAC** bytes (`Query::Voice { sound, seconds }`; `sound` is the m4a from `Memo::finish`), but the local server wants **WAV/PCM16/16 kHz**. Rather than add a second 16 kHz capture mode that branches the recording pipeline (a bigger, riskier change against "additive only"), the local branch **decodes the m4a AAC → PCM, resamples 48→16 kHz, and wraps in WAV, all in funcore**, reusing `codec::aac::Decoder` and `base::resample::Resampler`. The remote path is unchanged. (The brief/TODO's "16 kHz capture" wording is the ideal; decoding the existing m4a is the smaller additive change that reaches the same WAV. Note as a deviation if it matters.)
+  - **New funcore piece (no existing WAV writer — checked):** a WAV encoder for mono PCM16 at a given rate, in the layer that owns sound formats. The local request form is **not** `openai::transcript::request_form` (that builds an m4a/`audio/mp4` form); it needs a WAV form. Keep the local form builder beside the WAV encoder, one home.
+  - `parse_answer` already reads the local server's `{"text":...}` shape, so the answer side is reused as-is.
+  - **Layering (verified against `boundaries.rs` `CORE_LAYERS`):** a new root module must be named in a layer and may import only strictly-lower layers. `asr` imports `base` (L1) and `codec` (L2), so it goes in layer 3: add `asr` to `&["hw","input","fs","net","asr"]` in `crates/impshell/tests/boundaries.rs`, and `pub mod asr;` in `crates/funcore/src/lib.rs`.
+  - **File plan (funcore, step 5+6):**
+    - `crates/funcore/src/codec/wav.rs` — the WAV encoder (mono PCM16 at a rate); a sound format, so `codec` (L2), uses only `base`. No WAV writer exists today (checked).
+    - `crates/funcore/src/asr.rs` — the device's own recognizer's decisions: `nemo-speech serve` args, loopback endpoint paths (`/health`, `/ready`, `/v1/audio/transcriptions`), the download manifest (pinned model + SHA-256 + device path), the local transcription request form (WAV, not m4a), and the m4a→16 kHz-mono-PCM chain. Uses `codec::aac::{read_track, track_samples, Decoder}` (both `pub(crate)`, crate-reachable), `base::resample::Resampler` (`pub(crate)`), `codec::form::Form` (`pub(crate)`), `codec::wav`.
+    - Wire the local branch into `Shared::write_down` (`crates/impshell/src/voiced.rs`): when the setting is `Stt::Local`, build the WAV from the m4a and POST to `http://127.0.0.1:8080/v1/audio/transcriptions`; book nothing in the ledger. The remote path is untouched.
 - [ ] **7. ASR supervisor** (impshell effects): lazy-spawn on first recording, poll `/ready`, idle-kill after N s, restart on crash; pid1 orphan-cleanup concern (`crates/impshell/src/pid1.rs` — `wait_for` reaps non-app children silently). Exceptions-rule comment with evidence per `docs/architecture.md:102`.
 - [ ] **8. Download provisioning**: on-device download button (setup step after WiFi selection), impshell downloader, on-device SHA-256 verification of model + binary.
 - [ ] **9. Flash + verify on the device** (if step 1 found one): standard r1metal flow (`scripts/setupcodebase.sh` installs `udev/70-r1metal.rules`). Checklist: RTF per chunk size R∈{0,1,3,6,13}; ASR RSS ≤ ~1.2 GB; cold load < ~10 s, warm < ~2 s; speech→visible partial < ~600 ms at 320 ms; temperature after 60 s; **German + English transcripts — user supplies the audio samples, do not fabricate**.
@@ -25,6 +37,46 @@
 - [ ] **10. Phase 2** — WebSocket live partials (NeMo-Speech.cpp `docs/api.md` + `docs/server.md`): growing text while holding, finalize with punctuation on release, default chunk 320 ms (R=3), resample 24→16 kHz, language default de-DE configurable incl. auto, `<xx-XX>` keep-option client-side, 1–60 s utterances without OOM/dropped chunks.
 - [ ] **11. Phase 3** — config polish: all options documented; remote URL switch (`stt_backend <url>`) with zero code changes; rewrite `docs/app/openai.md:3` ("Every paid service r1metal uses is OpenAI's") in the same commit as the local-backend change.
 - [ ] **12. Final summary** with the recorded deviations (see below).
+
+## Phase 4 — one remote endpoint for every service, brought over by QR (owner-directed, after Phase 3)
+
+The owner runs a LiteLLM proxy on a tailnet (Tailscale or similar) that fronts every
+service the device uses, behind one API key. Instead of typing a URL and a key on the
+320x480 screen, a small HTML page turns them into a QR code the R1 scans in its existing
+key window, and the R1 points all of its OpenAI-compatible traffic at that one endpoint.
+A harness (opencode / Hermes / Claude CLI / codex) runs on another device and connects the
+same way opencode's own QR login does. Record every decision here before building it.
+
+- [ ] **13. Configurable base URL for every OpenAI-compatible service.** Today every
+  endpoint is a hardcoded `api.openai.com` constant (`openai::models::{transcriber,responses,image,realtime,live,...}::ADDRESS`)
+  parsed by `openai::request::parse_target` -> `codec::http::Target::parse`. Add one
+  owner-set base URL the `Account` holds (set where `Account::set_terms` already lands from
+  the settings' keeper) and have every ask resolve its path against it instead of the
+  constant. One home for the concept: the base URL is an `Account` field, not a per-service
+  switch. Keep `https`/`wss` unless step 14 says otherwise.
+- [ ] **14. Plain HTTP on the tailnet, or TLS at the proxy.** `Target::parse` accepts only
+  `https`/`wss` (architecture: "HTTP and WebSocket under TLS only", `docs/firmware/network.md`).
+  A tailnet LiteLLM is usually plain `http://`. Decide and record: either the proxy serves
+  TLS (tailscale serve / a cert) and nothing changes, or a narrow exception lets a
+  tailnet-range endpoint speak plain HTTP. Do **not** open plain HTTP to arbitrary hosts.
+  This is a real tension with the law; note it as a deviation either way.
+- [ ] **15. QR provisioning of endpoint + key.** The key window (`ui/screen/keying.rs`,
+  `domain::scene::Scan { Key, Tunnel }`, `Ui::take_scan`/`take_key_scan`/`take_tunnel_scan`)
+  already scans an OpenAI key or a WireGuard config. Add a `Scan` variant (e.g. `Endpoint`)
+  carrying base URL + API key (and, if step 14 needs it, a flag), parsed from the scanned
+  code by funcore, kept where the key and tunnel are kept. The HTML page (a small static
+  file, or generated by a script) encodes the same shape into a QR the R1's viewfinder reads.
+- [ ] **16. API key through the same path.** LiteLLM needs a key; it is the same `openai::key`
+  the account already stores (`.r1metal/openai/key`, `key::parse_file`/`to_bearer`), so the
+  QR carries it and it lands in the existing store. No second key concept.
+- [ ] **17. Harness connection (stretch, last).** Let the R1 connect to a harness on another
+  device the way opencode's QR login does. This is the largest and least-specified piece:
+  decide what "interface for decision making" means against r1metal's own `funcore`/`impshell`
+  split before writing code. Likely out of scope for a firmware change; capture the shape
+  and the owner's exact intent first, then decide whether it belongs on the device at all.
+- [ ] **18. Document it.** A README/section for the endpoint+QR flow, and update
+  `docs/app/openai.md` (the "Every paid service r1metal uses is OpenAI's" line) once the
+  base URL is configurable. Same-commit facts parity.
 
 ## Rules that do not change
 
@@ -39,6 +91,7 @@
 2. `nemo-speech serve` has no `--keep-resident` flag — lifecycle is lazy-spawn + idle-kill.
 3. nemo-speech binary hosting for the download button was unresolved at handoff (step 4).
 4. Environment fixes committed separately and flagged: `.gitattributes` (`* text=auto eol=lf`) and the `fixtures.rs` path-separator fix — both needed to run the suite on a fresh checkout.
+5. Owner-directed (Phase 4): every OpenAI-compatible service redirectable to one LiteLLM endpoint over a tailnet, provisioned by a scanned QR (endpoint + API key), with a harness (opencode/Hermes/Claude CLI/codex) connectable the way opencode's QR login does. Tension to resolve and record: `codec::http::Target::parse` is TLS-only (`https`/`wss`), but a tailnet LiteLLM is usually plain `http://` (step 14).
 
 ## Budgets (acceptance criteria)
 
